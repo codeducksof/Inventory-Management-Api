@@ -1,0 +1,43 @@
+services:
+  api:
+    build:
+      context: ./App
+      dockerfile: Dockerfile
+    container_name: inventory-api
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Docker
+      - ConnectionStrings__DefaultConnection=Server=db;Database=InventoryDB;User Id=sa;Password=Inventory@1234;TrustServerCertificate=True;
+      - Jwt__SecretKey=YourSuperSecretKeyForJwtTokenGenerationAtLeast32Characters!
+      - Jwt__Issuer=InventoryManagementApi
+      - Jwt__Audience=InventoryManagementApi
+      - Jwt__ExpirationMinutes=60
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: on-failure
+
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: inventory-db
+    ports:
+      - "1433:1433"
+    environment:
+      - ACCEPT_EULA=Y
+      - SA_PASSWORD=Inventory@1234
+      - MSSQL_PID=Express
+    volumes:
+      - sqldata:/var/opt/mssql
+      - ./init-db.sh:/init-db.sh
+    command: >
+      bash -c "/opt/mssql/bin/sqlservr & /bin/bash /init-db.sh && wait"
+    healthcheck:
+      test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Inventory@1234", "-d", "InventoryDB", "-Q", "SELECT 1 FROM Users", "-C"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  sqldata:
